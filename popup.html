@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Time Zone Converter</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner">
+      <div class="header-brand">
+        <span class="brand-icon" id="brand-icon" aria-hidden="true"></span>
+        <h1>Time Zone Converter</h1>
+      </div>
+      <div class="header-controls">
+        <button type="button" id="theme-toggle" class="icon-button" aria-label="Theme: System" title="Theme: System"></button>
+        <button type="button" id="hour-format-toggle" class="icon-button format-toggle" aria-label="Toggle 12/24 hour format" title="12-hour format">
+          <span id="hour-format-icon">12h</span>
+        </button>
+        <button type="button" id="open-tab-btn" class="icon-button open-tab-btn" aria-label="Open in a full tab" title="Open in a full tab"></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="main" aria-label="Time zone converter content">
+    <div class="content-shell">
+      <section class="home-section" aria-label="Home time zone">
+        <div class="home-card">
+          <div class="home-card-top">
+            <span class="home-badge">HOME</span>
+            <div class="home-select-wrap">
+              <select id="home-zone-select" class="home-zone-select" aria-label="Change home time zone"></select>
+              <span class="home-select-chevron" id="home-select-chevron" aria-hidden="true"></span>
+            </div>
+          </div>
+          <div class="home-time">
+            <span id="home-time" class="time-display">Loading...</span>
+            <span id="home-period" class="time-period" hidden></span>
+          </div>
+          <div class="home-badges" id="home-badges">
+            <span class="pill home-pill" id="home-date">Loading...</span>
+            <span class="pill home-pill" id="home-utc"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="control-row" aria-label="Custom time and date controls">
+        <label class="custom-input">
+          <span class="input-label">Custom time</span>
+          <input type="time" id="time-input">
+        </label>
+        <label class="custom-input">
+          <span class="input-label">Custom date</span>
+          <input type="date" id="date-input">
+        </label>
+        <button type="button" id="now-button" class="now-button" data-mode="live" aria-pressed="true">Now</button>
+      </section>
+
+      <section id="zones-container" class="zones-grid" aria-label="Time zone comparisons"></section>
+
+      <section class="add-section" id="add-section">
+        <div class="add-picker" id="add-picker" hidden>
+          <div class="search-box">
+            <input
+              type="text"
+              id="search-input"
+              class="search-input"
+              placeholder="Search city, country, or time zone..."
+              aria-label="Search time zone"
+              aria-autocomplete="list"
+              aria-controls="search-results"
+              autocomplete="off"
+            >
+            <button type="button" id="close-picker-btn" class="icon-button" aria-label="Close time zone picker" title="Close"></button>
+          </div>
+          <div id="search-results" class="search-results" role="listbox" aria-label="Matching time zones"></div>
+          <div id="picker-toast" class="picker-toast" role="status" hidden></div>
+        </div>
+
+        <div class="add-button-wrap">
+          <button type="button" id="add-button" class="add-button"></button>
+          <span id="add-tooltip" class="tooltip" role="tooltip">Maximum 6 zones</span>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="aria-live" aria-live="polite" aria-atomic="true" class="sr-only"></div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
