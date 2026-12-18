@@ -79,6 +79,31 @@ for (const entry of cityData) {
   }
 }
 
+const LEGACY_ZONE_IDS = {
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Europe/Kiev': 'Europe/Kyiv',
+  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires'
+};
+
+function normalizeZoneId(zone) {
+  const legacyEntry = Object.entries(LEGACY_ZONE_IDS).find(([legacy]) => legacy.toLowerCase() === String(zone).toLowerCase());
+  return legacyEntry?.[1] || zone;
+}
+
+function getZoneCalendarDate(zone, date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 /**
  * Get friendly display name for an IANA time zone ID.
  * @param {string} zone - IANA time zone ID
@@ -118,6 +143,11 @@ function cacheElements() {
   elements.main = document.getElementById('main');
   elements.homeZoneSelect = document.getElementById('home-zone-select');
   elements.homeSelectChevron = document.getElementById('home-select-chevron');
+  elements.homeZonePicker = document.getElementById('home-zone-picker');
+  elements.homeZoneSearch = document.getElementById('home-zone-search');
+  elements.homeZoneResults = document.getElementById('home-zone-results');
+  elements.customTimeToggle = document.getElementById('custom-time-toggle');
+  elements.customTimePanel = document.getElementById('custom-time-panel');
   elements.homeTime = document.getElementById('home-time');
   elements.homePeriod = document.getElementById('home-period');
   elements.homeDate = document.getElementById('home-date');
@@ -282,7 +312,22 @@ function updateThemeButton() {
 function setupThemeToggle() {
   const order = ['system', 'light', 'dark'];
   elements.themeToggle.addEventListener('click', () => {
-    const next = order[(order.indexOf(state.theme) + 1) % order.length];
+    const currentAppearance = state.theme === 'system'
+      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : state.theme;
+    let nextIndex = order.indexOf(state.theme);
+    let next = state.theme;
+
+    // System can look identical to Light or Dark. Skip that duplicate so
+    // every click produces a visible change, regardless of OS appearance.
+    for (let i = 0; i < order.length; i += 1) {
+      nextIndex = (nextIndex + 1) % order.length;
+      next = order[nextIndex];
+      const nextAppearance = next === 'system'
+        ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : next;
+      if (nextAppearance !== currentAppearance) break;
+    }
     state.theme = next;
     state.settings.theme = next;
     saveSettings({ theme: next });
@@ -343,23 +388,25 @@ function setupHomeZoneSelect() {
   const selector = elements.homeZoneSelect;
   if (!selector) return;
 
-  selector.replaceChildren();
-
-  const autoOption = document.createElement('option');
-  autoOption.value = '';
-  autoOption.textContent = `${getZoneDisplayName(state.localZone)} (System · ${state.localZone})`;
-  selector.appendChild(autoOption);
-
-  const uniqueZones = Array.from(new Set([...state.availableZones, state.localZone])).sort((a, b) => a.localeCompare(b));
-  for (const zone of uniqueZones) {
-    const option = document.createElement('option');
-    option.value = zone;
-    option.textContent = `${getZoneDisplayName(zone)} (${zone})`;
-    selector.appendChild(option);
-  }
-
-  selector.addEventListener('change', (e) => {
-    const val = e.target.value || null;
+  selector.addEventListener('click', () => {
+    const opening = elements.homeZonePicker.hidden;
+    elements.homeZonePicker.hidden = !opening;
+    selector.setAttribute('aria-expanded', String(opening));
+    if (opening) {
+      elements.homeZoneSearch.value = '';
+      renderHomeZoneResults('');
+      elements.homeZoneSearch.focus();
+    }
+  });
+  elements.homeZoneSearch.addEventListener('input', () => renderHomeZoneResults(elements.homeZoneSearch.value));
+  elements.homeZoneSearch.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeHomeZonePicker();
+  });
+  elements.homeZoneResults.addEventListener('click', (event) => {
+    const option = event.target.closest('[data-zone-value]');
+    if (!option) return;
+    const val = option.dataset.zoneValue || null;
+    closeHomeZonePicker();
     state.settings.homeZoneOverride = val;
     loadHomeZone();
     if (state.zones.includes(state.homeZone)) {
@@ -371,19 +418,69 @@ function setupHomeZoneSelect() {
   });
 }
 
-/**
- * Ensure an overridden zone exists as an option in the home select.
- */
-function ensureSelectOption(zone) {
-  const selector = elements.homeZoneSelect;
-  if (!selector || !zone) return;
-  const exists = Array.from(selector.options).some(opt => opt.value === zone);
-  if (!exists) {
-    const opt = document.createElement('option');
-    opt.value = zone;
-    opt.textContent = `${getZoneDisplayName(zone)} (${zone})`;
-    selector.appendChild(opt);
+function renderHomeZoneResults(query) {
+  const results = elements.homeZoneResults;
+  if (!results) return;
+  results.replaceChildren();
+  const normalizedQuery = query.trim();
+  const matches = normalizedQuery ? searchZones(normalizedQuery, state.availableZones) : [];
+  const system = document.createElement('button');
+  system.type = 'button';
+  system.className = 'search-result-item';
+  system.dataset.zoneValue = '';
+  system.setAttribute('role', 'option');
+  system.setAttribute('aria-selected', String(!state.settings.homeZoneOverride));
+  const systemLabel = document.createElement('span');
+  systemLabel.className = 'search-result-primary';
+  const systemZone = normalizeZoneId(state.localZone);
+  const systemEntry = cityByZone.get(systemZone) || Array.from(cityByZone.values()).find(item => normalizeZoneId(item.zone) === systemZone);
+  const systemCity = document.createElement('span');
+  systemCity.className = 'search-result-city';
+  systemCity.textContent = `${systemZone === 'Asia/Kolkata' ? 'Kolkata' : (systemEntry?.city || getZoneDisplayName(systemZone))}${systemEntry?.country ? `, ${systemEntry.country}` : ''}`;
+  const systemMeta = document.createElement('span');
+  systemMeta.className = 'search-result-meta';
+  systemMeta.textContent = 'System';
+  systemLabel.append(systemCity, systemMeta);
+  const systemOffset = document.createElement('span');
+  systemOffset.className = 'search-result-offset';
+  systemOffset.textContent = formatUtcOffset(getOffsetMinutes(state.localZone, getReferenceDate()));
+  system.append(systemLabel, systemOffset);
+  results.appendChild(system);
+
+  matches.forEach((match) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'search-result-item';
+    item.dataset.zoneValue = match.zone;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', String(normalizeZoneId(state.settings.homeZoneOverride || '') === normalizeZoneId(match.zone)));
+    const primary = document.createElement('span');
+    primary.className = 'search-result-primary';
+    const city = document.createElement('span');
+    city.className = 'search-result-city';
+    city.textContent = match.city;
+    const meta = document.createElement('span');
+    meta.className = 'search-result-meta';
+    const canonicalMatchZone = normalizeZoneId(match.zone);
+    meta.textContent = match.country && match.country !== 'Unknown' ? `${match.country} · ${canonicalMatchZone}` : canonicalMatchZone;
+    const offset = document.createElement('span');
+    offset.className = 'search-result-offset';
+    offset.textContent = formatUtcOffset(getOffsetMinutes(match.zone, getReferenceDate()));
+    primary.append(city, meta);
+    item.append(primary, offset);
+    results.appendChild(item);
+  });
+  if (normalizedQuery && matches.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'search-result-no-results';
+    empty.textContent = 'No matching zone. Try a city or time zone name.';
+    results.appendChild(empty);
   }
+}
+
+function closeHomeZonePicker() {
+  elements.homeZonePicker.hidden = true;
+  elements.homeZoneSelect.setAttribute('aria-expanded', 'false');
 }
 
 /**
@@ -392,14 +489,33 @@ function ensureSelectOption(zone) {
 function loadHomeZone() {
   if (isValidZone(state.settings.homeZoneOverride)) {
     state.homeZone = state.settings.homeZoneOverride;
-    ensureSelectOption(state.homeZone);
   } else {
     state.homeZone = state.localZone || 'UTC';
   }
   if (elements.homeZoneSelect) {
-    elements.homeZoneSelect.value = state.settings.homeZoneOverride && isValidZone(state.settings.homeZoneOverride)
-      ? state.settings.homeZoneOverride
-      : '';
+    const isSystem = !state.settings.homeZoneOverride || !isValidZone(state.settings.homeZoneOverride);
+    const canonicalZone = normalizeZoneId(state.homeZone);
+    const entry = cityByZone.get(canonicalZone);
+    const normalizedEntry = entry || Array.from(cityByZone.values()).find(item => normalizeZoneId(item.zone) === canonicalZone);
+    const city = canonicalZone === 'Asia/Kolkata' ? 'Kolkata' : (normalizedEntry?.city || getZoneDisplayName(canonicalZone));
+    const country = canonicalZone === 'Asia/Kolkata' ? 'India' : normalizedEntry?.country;
+    let abbreviation = '';
+    try {
+      abbreviation = new Intl.DateTimeFormat('en-IN', { timeZone: state.homeZone, timeZoneName: 'short' })
+        .formatToParts(new Date()).find(part => part.type === 'timeZoneName')?.value || '';
+    } catch {
+      // Keep the city and country label if an abbreviation is unavailable.
+    }
+    elements.homeZoneSelect.replaceChildren();
+    const label = document.createElement('span');
+    label.textContent = `${city}${country ? `, ${country}` : ''}${abbreviation ? ` (${abbreviation})` : ''}`;
+    elements.homeZoneSelect.appendChild(label);
+    if (isSystem) {
+      const hint = document.createElement('small');
+      hint.className = 'home-system-hint';
+      hint.textContent = 'System';
+      elements.homeZoneSelect.appendChild(hint);
+    }
     elements.homeZoneSelect.title = state.homeZone;
   }
 }
@@ -678,6 +794,11 @@ function setupCustomInputs() {
 
   elements.timeInput.addEventListener('input', handleCustomChange);
   elements.dateInput.addEventListener('change', handleCustomChange);
+  elements.customTimeToggle.addEventListener('click', () => {
+    const opening = elements.customTimePanel.hidden;
+    elements.customTimePanel.hidden = !opening;
+    elements.customTimeToggle.setAttribute('aria-expanded', String(opening));
+  });
 }
 
 /**
@@ -685,6 +806,9 @@ function setupCustomInputs() {
  */
 function setupGlobalDismiss() {
   document.addEventListener('click', (e) => {
+    if (!e.target.closest('.home-select-wrap')) {
+      closeHomeZonePicker();
+    }
     if (!e.target.closest('.card-actions')) {
       closeAllCardMenus();
     }
@@ -692,6 +816,7 @@ function setupGlobalDismiss() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      closeHomeZonePicker();
       closeAllCardMenus();
     }
   });
@@ -861,7 +986,7 @@ function render() {
  */
 function renderHomeCard() {
   const homeDate = getReferenceDate();
-  const showSeconds = state.isLiveMode && !state.customTime;
+  const showSeconds = true;
   const homeOffset = getOffsetMinutes(state.homeZone, homeDate);
   const { main, period } = formatTimeParts(homeDate, state.homeZone, state.hour12, showSeconds);
 
@@ -886,7 +1011,7 @@ function renderHomeCard() {
  * @param {Date} refDate
  */
 function updateCardContent(card, zone, refDate) {
-  const showSeconds = state.isLiveMode && !state.customTime;
+  const showSeconds = true;
   const { main, period } = formatTimeParts(refDate, zone, state.hour12, showSeconds);
   const timeEl = card.querySelector('.comparison-time');
   const periodEl = card.querySelector('.comparison-time-row .time-period');
@@ -902,6 +1027,9 @@ function updateCardContent(card, zone, refDate) {
     periodEl.hidden = !period;
   }
   if (dateEl) dateEl.textContent = formatDate(refDate, zone);
+  if (dateEl) {
+    dateEl.hidden = getZoneCalendarDate(zone, refDate) === getZoneCalendarDate(state.homeZone, refDate);
+  }
 
   const dayRelation = getDayRelationSimplified(refDate, zone, refDate, state.homeZone);
   if (dayPill) {
@@ -1070,8 +1198,8 @@ function createComparisonCard(zone, index, total, refDate) {
   dstText.textContent = 'DST';
   dstBadge.appendChild(dstText);
 
-  badges.appendChild(datePill);
   badges.appendChild(dayPill);
+  badges.appendChild(datePill);
   badges.appendChild(utcBadge);
   badges.appendChild(dstBadge);
 

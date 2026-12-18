@@ -30,8 +30,12 @@
           <div class="home-card-top">
             <span class="home-badge">HOME</span>
             <div class="home-select-wrap">
-              <select id="home-zone-select" class="home-zone-select" aria-label="Change home time zone"></select>
+              <button type="button" id="home-zone-select" class="home-zone-select" aria-label="Change home time zone" aria-expanded="false" aria-controls="home-zone-picker"></button>
               <span class="home-select-chevron" id="home-select-chevron" aria-hidden="true"></span>
+              <div class="home-zone-picker" id="home-zone-picker" hidden>
+                <input type="text" id="home-zone-search" class="search-input" placeholder="Search city or time zone..." aria-label="Search home time zone" autocomplete="off">
+                <div id="home-zone-results" class="search-results" role="listbox" aria-label="Home time zone options"></div>
+              </div>
             </div>
           </div>
           <div class="home-time">
@@ -43,18 +47,6 @@
             <span class="pill home-pill" id="home-utc"></span>
           </div>
         </div>
-      </section>
-
-      <section class="control-row" aria-label="Custom time and date controls">
-        <label class="custom-input">
-          <span class="input-label">Custom time</span>
-          <input type="time" id="time-input">
-        </label>
-        <label class="custom-input">
-          <span class="input-label">Custom date</span>
-          <input type="date" id="date-input">
-        </label>
-        <button type="button" id="now-button" class="now-button" data-mode="live" aria-pressed="true">Now</button>
       </section>
 
       <section id="zones-container" class="zones-grid" aria-label="Time zone comparisons"></section>
@@ -82,7 +74,21 @@
           <button type="button" id="add-button" class="add-button"></button>
           <span id="add-tooltip" class="tooltip" role="tooltip">Maximum 6 zones</span>
         </div>
+        <button type="button" id="custom-time-toggle" class="custom-time-toggle" aria-expanded="false" aria-controls="custom-time-panel">Pick a different time</button>
       </section>
+
+      <section class="control-row" id="custom-time-panel" aria-label="Custom time and date controls" hidden>
+        <label class="custom-input">
+          <span class="input-label">Custom time</span>
+          <input type="time" id="time-input">
+        </label>
+        <label class="custom-input">
+          <span class="input-label">Custom date</span>
+          <input type="date" id="date-input">
+        </label>
+        <button type="button" id="now-button" class="now-button" data-mode="live" aria-pressed="true">Now</button>
+      </section>
+
     </div>
   </main>
 
